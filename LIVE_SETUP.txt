@@ -1,0 +1,23 @@
+LIVE FOR 1000+ VIEWERS - SETUP (3 steps)
+
+1. Supabase > SQL Editor: run 22_live_scale.sql
+
+2. Cloudflare dashboard:
+   - Turn on Stream (Stream > Live inputs). Needs a Stream plan.
+   - Create an API token with permission: Account > Stream > Edit
+   - Copy your Account ID
+   Pages project > Settings > Variables and Secrets, add:
+     CF_ACCOUNT_ID   = your account id
+     CF_STREAM_TOKEN = the token (as a Secret)
+
+3. Upload this folder to Cloudflare Pages as usual.
+
+If step 2 is not done, Go Live keeps working the old way (max 6 viewers).
+Supabase: 1000+ people in one live chat needs a Pro plan with the Realtime
+"concurrent connections" limit raised (Free allows about 200).
+
+REQUEST TO JOIN
+- Viewer taps "Request". Host taps "Requests", sees names and photos, taps Accept.
+- The viewer then gets an "Accept and go live" prompt and taps Accept too.
+- Host and guest see each other; everyone else sees both (host on top, guest below).
+- One guest at a time. Up to 50 waiting requests are kept.

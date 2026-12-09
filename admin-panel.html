@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>AzamanChat Admin v3</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#fff1f7;--sf:#fff;--sf2:#fdeaf3;--bd:#f6cfe0;--tx:#2a1620;--mu:#7a5668;--pk:#e0206f;--gr:#1fa971}
+@media(prefers-color-scheme:dark){:root{--bg:#160a12;--sf:#241119;--sf2:#2f1824;--bd:#3d2030;--tx:#f6e8ef;--mu:#c9a3b5;--pk:#ff4f9a}}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;align-items:center;gap:8px;padding:12px 14px;background:var(--sf);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+header b{flex:1;font-size:17px}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px 12px}
+nav button{white-space:nowrap}
+main{padding:0 12px 40px;max-width:900px;margin:auto}
+.btn{border:0;border-radius:10px;padding:8px 12px;background:var(--pk);color:#fff;font-weight:600;cursor:pointer}
+.btn.g{background:var(--sf2);color:var(--tx);border:1px solid var(--bd)}
+.btn.on{outline:2px solid var(--tx)}
+.inp{width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);font:inherit;margin:6px 0}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:12px;margin:8px 0}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.stat{background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:14px}
+.stat b{font-size:26px;display:block}.stat span,.mu{color:var(--mu);font-size:13px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--sf2);border:1px solid var(--bd)}
+.tag.r{background:var(--pk);color:#fff;border:0}
+img.m{max-width:100%;max-height:220px;border-radius:10px;margin-top:6px}
+#login{max-width:360px;margin:15vh auto;padding:0 16px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 16px;border-radius:99px;display:none;z-index:9}
+.pwx{position:relative;display:block}.pwx>input{padding-right:64px}.pwx>button{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--pk);font-weight:700;font-size:13px;padding:8px 10px;cursor:pointer}
+pre{white-space:pre-wrap;word-break:break-word;font-size:12px;margin:6px 0 0}
+</style></head><body>
+<div id="login"><h2>🔐 AzamanChat Admin</h2>
+<input class="inp" id="em" type="email" placeholder="Admin email" autocomplete="username">
+<span class="pwx"><input class="inp" id="pw" type="password" placeholder="Password" autocomplete="current-password"><button type="button" id="pwt" aria-label="Show password">Show</button></span>
+<button class="btn" style="width:100%" id="go">Sign in</button><p class="mu" id="le"></p></div>
+<div id="app" hidden>
+<header><b>🛡️ Admin</b><button class="btn g" id="out">Sign out</button></header>
+<nav id="nav"></nav><main id="v"></main></div>
+<div id="toast"></div>
+<script>
+const sb=supabase.createClient('https://zccxfjuzxzgmaqndnlcy.supabase.co','sb_publishable_k95D_GJOiH377EhZKTm7Pw_-ELc7e3D');
+const $=s=>document.querySelector(s);
+$('#pwt').onclick=()=>{const i=$('#pw'),h=i.type==='password';i.type=h?'text':'password';$('#pwt').textContent=h?'Hide':'Show';$('#pwt').setAttribute('aria-label',h?'Hide password':'Show password')};
+const hid=u=>/@phone\.azamanchat\.name\.ng$/i.test((u&&u.email)||'');
+const who=u=>[hid(u)?'📱 phone only':(u.email||''),(u.phone||'')].filter(Boolean).join(' · ');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)};
+const T=[['ov','📊 Overview'],['us','👥 Users'],['nu','🆕 New users'],['rp','🚩 Reports'],['ps','📝 Posts'],['mk','🛒 Market'],['nf','🔔 Notify'],['lv','🔴 Live'],['ph','📱 Phone'],['po','💰 Payouts']];
+let tab='ov';
+const fmt=d=>d?new Date(d).toLocaleString():'';
+async function rpc(n,a){const r=await sb.rpc(n,a);if(r.error){toast(r.error.message);return null}return r.data}
+function nav(){$('#nav').innerHTML=T.map(([k,l])=>`<button class="btn g ${k===tab?'on':''}" data-t="${k}">${l}</button>`).join('')}
+async function show(t){tab=t;nav();$('#v').innerHTML='<p class="mu">Loading…</p>';await V[t]()}
+const out=h=>$('#v').innerHTML=h;
+const search=(ph,q)=>`<input class="inp" id="q" placeholder="${ph}" value="${esc(q||'')}">`;
+let MKS='all';
+const V={
+async ov(){const s=await rpc('admin_stats');if(!s)return out('<div class="card">Run <b>25_admin_panel.sql</b> in Supabase first.</div>');
+ const L=[['Users','users'],['Verified phones','verified'],['Banned','banned'],['Posts','posts'],['Statuses','statuses'],['Messages','messages'],['Groups','groups'],['Market items','listings'],['Open reports','open_reports'],['Live now','live_now']];
+ out('<div class="grid" style="margin-top:8px">'+L.map(([l,k])=>`<div class="stat"><b>${(s[k]??0).toLocaleString()}</b><span>${l}</span></div>`).join('')+'</div>')},
+async us(q=''){const d=await rpc('admin_users',{p_q:q});if(!d)return out('');
+ const R=[['post','Posting','post_banned'],['chat','Chat','chat_banned'],['market','Market','market_banned'],['live','Live','live_banned']];
+ out(search('Search name, @username or email',q)+d.map(u=>{const st=u.account_status||'active';return `<div class="card"><b>${esc(u.name||'?')}</b> <span class="mu">@${esc(u.username||'')}</span>
+ ${st==='banned'?'<span class="tag r">⛔ BANNED</span>':st==='blocked'?'<span class="tag r">🚫 blocked until '+esc(fmt(u.banned_until))+'</span>':''}${u.phone_verified?'<span class="tag">✔ phone</span>':''}
+ ${R.filter(r=>u[r[2]]).map(r=>`<span class="tag r">no ${r[1].toLowerCase()}</span>`).join('')}
+ <div class="mu">${esc(who(u))} ${esc([u.city,u.country].filter(Boolean).join(', '))}</div>${u.ban_reason?`<div class="mu">Reason: ${esc(u.ban_reason)}</div>`:''}
+ <details><summary class="mu" style="cursor:pointer;margin-top:6px">Manage account</summary>
+ <div class="mu" style="margin-top:8px">Restrictions</div><div class="row">${R.map(r=>`<button class="btn g" data-a="ban" data-id="${u.id}" data-k="${r[0]}" data-on="${u[r[2]]?0:1}">${u[r[2]]?'Allow':'Restrict'} ${r[1]}</button>`).join('')}</div>
+ <div class="mu" style="margin-top:8px">Account</div><div class="row">
+ ${st==='active'?`<button class="btn g" data-a="blk" data-id="${u.id}">🚫 Block (temporary)</button><button class="btn" data-a="bn" data-id="${u.id}">⛔ Ban forever</button>`:`<button class="btn" data-a="unban" data-id="${u.id}">✅ Unblock / Unban</button>`}
+ <button class="btn g" data-a="ver" data-id="${u.id}" data-on="${u.phone_verified?0:1}">${u.phone_verified?'Unverify phone':'Verify phone'}</button><button class="btn" data-a="rmu" data-id="${u.id}" data-n="${esc(u.username||u.name||'user')}" style="background:#b3123f">🗑 Remove account</button></div></details>
+ <div class="row"><button class="btn g" data-a="nfto" data-id="${u.id}" data-n="${esc(u.name||u.username||'user')}">🔔 Send notification</button></div></div>`}).join('')||'<p class="mu">No users.</p>')},
+async rp(){const d=await rpc('admin_reports');if(!d)return out('');
+ out(d.map(r=>`<div class="card"><b>${esc(r.reported||r.reported_id)}</b> <span class="mu">@${esc(r.reported_username||'')}</span> <span class="tag ${r.status==='open'?'r':''}">${esc(r.status)}</span>
+ <div style="color:var(--pk)">${esc(r.reason)}</div><div>${esc(r.details||'')}</div><div class="mu">by ${esc(r.reporter||'?')} · ${fmt(r.created_at)}</div>
+ <div class="row">${r.status==='open'?`<button class="btn" data-a="rsn" data-id="${r.id}" data-s="reviewed">✅ Report is right</button><button class="btn g" data-a="rsn" data-id="${r.id}" data-s="dismissed">❌ Not right</button>`:''}
+ <button class="btn g" data-a="ban" data-id="${r.reported_id}" data-k="post" data-on="1">Suspend posting</button><button class="btn g" data-a="ban" data-id="${r.reported_id}" data-k="chat" data-on="1">Suspend chat</button></div></div>`).join('')||'<p class="mu">No reports 🎉</p>')},
+async ps(q=''){const d=await rpc('admin_posts',{p_q:q});if(!d)return out('');
+ out(search('Search text or author',q)+d.map(p=>`<div class="card"><b>${esc(p.author||'?')}</b> <span class="mu">${fmt(p.created_at)}</span>${p.flag?`<span class="tag r">${esc(p.flag)}</span>`:''}
+ <div>${esc(p.body||'')}</div>${p.image_url?(p.media_type==='video'?`<video class="m" src="${esc(p.image_url)}" controls></video>`:`<img class="m" src="${esc(p.image_url)}" loading="lazy">`):''}
+ <div class="row"><button class="btn g" data-a="flag" data-id="${p.id}" data-f="${p.flag?'':'unverified'}">${p.flag?'Remove flag':'Flag'}</button><button class="btn" data-a="dp" data-id="${p.id}">Delete</button></div></div>`).join('')||'<p class="mu">No posts.</p>')},
+async mk(){const [st,d]=await Promise.all([rpc('admin_market_stats'),rpc('admin_listings')]);if(!d)return out('');
+ const num=n=>Number(n||0).toLocaleString();
+ const stats=st?`<div class="grid" style="margin-top:8px">${[['Items','listings'],['Active','active'],['Hidden','hidden'],['Sold','sold'],['Gifts sent','gifts'],['Gift coins','gift_coins'],['Wallets','wallets'],['Coins held','coins_held']].map(([l,k])=>`<div class="stat"><b>${num(st[k])}</b><span>${l}</span></div>`).join('')}</div>`+((st.sellers||[]).length?`<div class="mu" style="margin:8px 0">Top sellers: ${(st.sellers||[]).map(x=>esc(x.name||'?')+' ('+x.n+')').join(' · ')}</div>`:''):'';
+ const chips=`<div class="row">${[['all','All'],['active','Active'],['hidden','Hidden'],['sold','Sold']].map(([k,l])=>`<button class="btn ${MKS===k?'':'g'}" data-a="mkf" data-s="${k}">${l}</button>`).join('')}</div>`;
+ const list=d.filter(l=>MKS==='all'||l.status===MKS);
+ out(stats+chips+(list.map(l=>`<div class="card"><b>${esc(l.title||'Item')}</b> <span class="tag ${l.status==='hidden'?'r':''}">${esc(l.status||'')}</span> <span class="mu">${esc(l.currency||'NGN')} ${num(l.price)}</span>
+ <div class="mu">${esc(l.category||'')}${l.city?' · '+esc(l.city):''} · by ${esc(l.seller||'?')}${l.seller_username?' @'+esc(l.seller_username):''}${l.seller_banned?' <span class="tag r">seller banned</span>':''} · ${fmt(l.created_at)}</div><div>${esc(l.description||'')}</div>
+ ${l.image_url?`<img class="m" src="${esc(l.image_url)}" loading="lazy">`:''}<div class="row"><button class="btn g" data-a="lset" data-id="${l.id}" data-s="${l.status==='hidden'?'active':'hidden'}">${l.status==='hidden'?'Show again':'Hide'}</button><button class="btn g" data-a="mkban" data-id="${l.seller_id}" data-on="${l.seller_banned?0:1}">${l.seller_banned?'Allow seller':'Ban seller from market'}</button><button class="btn" data-a="dl" data-id="${l.id}">Delete</button></div></div>`).join('')||'<p class="mu">No items.</p>'))},
+async lv(){const [d,h]=await Promise.all([rpc('admin_lives'),rpc('admin_live_history',{p_limit:50})]);if(!d)return out('');
+ const now=Date.now(),dur=t=>{const m=Math.max(0,Math.round((now-new Date(t))/60000));return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
+ const live=d.map(l=>`<div class="card"><b>🔴 ${esc(l.host||l.host_id)}</b> <span class="mu">@${esc(l.host_username||'')}</span>${l.host_banned?' <span class="tag r">live banned</span>':''}
+ <div>${esc(l.title||'Live')}</div><div class="mu">Started ${fmt(l.started_at)} · running ${dur(l.started_at)} · ${Number(l.viewers||0)} watching now</div>
+ <div class="row"><button class="btn" data-a="el" data-id="${l.host_id}">End live</button><button class="btn g" data-a="lvban" data-id="${l.host_id}" data-on="${l.host_banned?0:1}">${l.host_banned?'Allow live':'Ban from live'}</button></div></div>`).join('')||'<p class="mu">Nobody is live now.</p>';
+ const hist=(h||[]).map(x=>`<div class="card"><b>${esc(x.host||'?')}</b> <span class="mu">@${esc(x.host_username||'')} · ${fmt(x.created_at)}</span><div class="mu">${Math.round((x.duration_s||0)/60)} min · peak ${x.peak_viewers||0} · ${x.total_viewers||0} viewers in total · ${x.gift_coins||0} gift coins</div></div>`).join('')||'<p class="mu">No past lives yet.</p>';
+ out('<h3>Live now</h3>'+live+'<h3>Recent lives</h3>'+hist)},
+async ph(){const d=await rpc('admin_phone_queue');if(!d)return out('');
+ out(d.map(r=>`<div class="card"><b>${esc(r.name||'?')}</b><div>${esc(r.phone||'')}</div><div class="row"><button class="btn" data-a="code" data-id="${r.user_id}">Make code</button><button class="btn g" data-a="ver" data-id="${r.user_id}" data-on="1">Verify now</button><button class="btn g" data-a="ver" data-id="${r.user_id}" data-on="0">Reject</button></div></div>`).join('')||'<p class="mu">No phone checks waiting.</p>')},
+async po(){const d=await rpc('admin_payouts');if(!d)return out('');
+ out(d.map(p=>`<div class="card"><span class="tag ${p.status==='pending'||!p.status?'r':''}">${esc(p.status||'pending')}</span> <span class="mu">${fmt(p.created_at)}</span><pre>${esc(JSON.stringify(p,null,1))}</pre>
+ <div class="row"><button class="btn" data-a="pay" data-id="${p.id}" data-s="paid">Mark paid</button><button class="btn g" data-a="pay" data-id="${p.id}" data-s="rejected">Reject</button></div></div>`).join('')||'<p class="mu">No payout requests found.</p>')}
+};
+const A={
+async ban(b){if(await rpc('admin_set_restriction',{p_user:b.dataset.id,p_kind:b.dataset.k,p_on:b.dataset.on==='1'})!==null||true){toast('Done');show(tab)}},
+async blk(b){const n=prompt('Block for how many days?','7');if(!n)return;const r=prompt('Reason (optional)')||null;const {error}=await sb.rpc('admin_account_action',{p_user:b.dataset.id,p_action:'block',p_days:parseInt(n)||1,p_reason:r});toast(error?error.message:'Account blocked');if(!error)show(tab)},
+async bn(b){if(!confirm('Ban this account permanently? They will be signed out and cannot log in.'))return;const r=prompt('Reason (optional)')||null;const {error}=await sb.rpc('admin_account_action',{p_user:b.dataset.id,p_action:'ban',p_days:0,p_reason:r});toast(error?error.message:'Account banned');if(!error)show(tab)},
+async unban(b){const {error}=await sb.rpc('admin_account_action',{p_user:b.dataset.id,p_action:'unban',p_days:0,p_reason:null});toast(error?error.message:'Account restored');if(!error)show(tab)},
+async ver(b){const {error}=await sb.rpc('admin_phone_set',{p_user:b.dataset.id,p_ok:b.dataset.on==='1'});toast(error?error.message:'Done');if(!error)show(tab)},
+async rs(b){await rpc('admin_report_set',{p_id:b.dataset.id,p_status:b.dataset.s});show('rp')},
+async flag(b){await rpc('admin_flag_post',{p_id:+b.dataset.id,p_flag:b.dataset.f||null});show(tab)},
+async dp(b){if(!confirm('Delete this post for good?'))return;await rpc('admin_delete_post',{p_id:+b.dataset.id});show('ps')},
+async dl(b){if(!confirm('Delete this item for good?'))return;await rpc('admin_delete_listing',{p_id:b.dataset.id});show('mk')},
+async el(b){if(!confirm('End this live now?'))return;await rpc('admin_end_live',{p_host:b.dataset.id});show('lv')},
+async pay(b){await rpc('admin_payout_set',{p_id:b.dataset.id,p_status:b.dataset.s});show('po')},
+async lset(b){await rpc('admin_listing_set',{p_id:b.dataset.id,p_status:b.dataset.s});toast(b.dataset.s==='hidden'?'Item hidden':'Item shown again');show('mk')},
+async mkban(b){await rpc('admin_set_restriction',{p_user:b.dataset.id,p_kind:'market',p_on:b.dataset.on==='1'});toast(b.dataset.on==='1'?'Seller banned from the market':'Seller allowed again');show('mk')},
+async lvban(b){await rpc('admin_set_restriction',{p_user:b.dataset.id,p_kind:'live',p_on:b.dataset.on==='1'});toast(b.dataset.on==='1'?'Banned from live':'Allowed to go live again');show('lv')},
+async mkf(b){MKS=b.dataset.s;show('mk')},
+async rmu(b){const n=b.dataset.n;const t=prompt('REMOVE this account for good? Their profile, posts, messages and login are deleted and cannot be brought back.\n\nType the username ('+n+') to confirm:');if(t===null)return;if(t.trim().replace(/^@/,'').toLowerCase()!==String(n).toLowerCase())return toast('Username did not match. Nothing was removed.');const {error}=await sb.rpc('admin_delete_user',{p_user:b.dataset.id});toast(error?error.message:'Account removed');if(!error)show(tab)},
+async code(b){const d=await rpc('admin_code_issue',{p_user:b.dataset.id});if(!d)return;prompt('Send this code (valid 2 min) to '+d.phone,d.code)}
+};
+
+const NF={t:'',b:'',all:false,sel:new Map()};
+V.nf=async function(q=''){
+ const d=NF.all?[]:await rpc('admin_users',{p_q:q});
+ const hist=await rpc('admin_recent_notices')||[];
+ const chips=[...NF.sel].map(([id,n])=>`<span class="tag r" style="cursor:pointer" data-a="nfx" data-id="${id}">${esc(n)} ✕</span>`).join(' ');
+ out(`<div class="card"><b>Send a notification</b>
+ <input class="inp" id="nft" placeholder="Title" maxlength="80" value="${esc(NF.t)}">
+ <textarea class="inp" id="nfb" rows="3" maxlength="300" placeholder="Message">${esc(NF.b)}</textarea>
+ <div class="row"><button class="btn ${NF.all?'g':''}" data-a="nfm" data-v="0">👤 Selected users</button><button class="btn ${NF.all?'':'g'}" data-a="nfm" data-v="1">📣 Everyone</button></div>
+ ${NF.all?'<p class="mu">This will go to <b>every user</b>.</p>':`<div class="mu" style="margin-top:8px">To: ${chips||'nobody selected yet'}</div>`}
+ <div class="row"><button class="btn" data-a="nfs">Send${NF.all?' to everyone':NF.sel.size?' to '+NF.sel.size+' user'+(NF.sel.size>1?'s':''):''}</button>${!NF.all&&NF.sel.size?'<button class="btn g" data-a="nfc">Clear</button>':''}</div></div>`
+ +(NF.all?'':search('Search users to add (name, @username, email)',q)+(d||[]).map(u=>`<div class="card"><b>${esc(u.name||'?')}</b> <span class="mu">@${esc(u.username||'')}</span>
+ <div class="row"><button class="btn ${NF.sel.has(u.id)?'':'g'}" data-a="nfp" data-id="${u.id}" data-n="${esc(u.name||u.username||'user')}">${NF.sel.has(u.id)?'✓ Selected':'+ Add'}</button></div></div>`).join(''))
+ +(hist.length?'<h4 class="mu" style="margin:18px 0 4px">Recently sent</h4>'+hist.map(h=>`<div class="card"><b>${esc(h.title||'')}</b><div>${esc(h.body||'')}</div><div class="mu">${h.recipients} recipient${h.recipients==1?'':'s'} · ${fmt(h.created_at)}</div></div>`).join(''):''))
+};
+Object.assign(A,{
+ nfm(b){NF.all=b.dataset.v==='1';V.nf()},
+ nfp(b){const id=b.dataset.id;NF.sel.has(id)?NF.sel.delete(id):NF.sel.set(id,b.dataset.n);V.nf($('#q')?.value||'')},
+ nfx(b){NF.sel.delete(b.dataset.id);V.nf()},
+ nfc(){NF.sel.clear();V.nf()},
+ nfto(b){NF.all=false;NF.sel=new Map([[b.dataset.id,b.dataset.n]]);show('nf')},
+ async nfs(){
+  NF.t=($('#nft')?.value||NF.t).trim();NF.b=($('#nfb')?.value||NF.b).trim();
+  if(!NF.t&&!NF.b)return toast('Write a title or message');
+  if(!NF.all&&!NF.sel.size)return toast('Pick at least one user');
+  if(!confirm(NF.all?'Send this to EVERY user?':'Send this to '+NF.sel.size+' user(s)?'))return;
+  const ses=(await sb.auth.getSession()).data.session;if(!ses)return toast('Sign in again');
+  const users=NF.all?null:[...NF.sel.keys()];
+  const sv=await sb.rpc('admin_notify',{p_users:users,p_all:NF.all,p_title:NF.t,p_body:NF.b});
+  if(sv.error)return toast(sv.error.message);
+  const saved=(sv.data&&sv.data.saved)||0;let note='';
+  try{
+    const r=await fetch('/admin/notify',{method:'POST',headers:{'Content-Type':'application/json',apikey:'sb_publishable_k95D_GJOiH377EhZKTm7Pw_-ELc7e3D',Authorization:'Bearer '+ses.access_token},body:JSON.stringify({users:users,all:NF.all,title:NF.t,body:NF.b,push_only:true})});
+    const j=await r.json();
+    note=r.ok?' \u00b7 phone alert to '+j.pushed+' device'+(j.pushed==1?'':'s'):' \u00b7 phone alerts: '+(j.error||'not available');
+  }catch(e){note=' \u00b7 phone alerts not available yet'}
+  toast('Saved for '+saved+' user'+(saved==1?'':'s')+note);NF.t='';NF.b='';NF.sel.clear();NF.all=false;show('nf')}
+});
+document.addEventListener('input',e=>{if(e.target.id==='nft')NF.t=e.target.value;if(e.target.id==='nfb')NF.b=e.target.value});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.t)return show(b.dataset.t);if(b.dataset.a&&A[b.dataset.a])A[b.dataset.a](b)});
+let qt;document.addEventListener('input',e=>{if(e.target.id!=='q')return;clearTimeout(qt);const v=e.target.value;qt=setTimeout(async()=>{await V[tab](v);const q=$('#q');if(q){q.focus();q.setSelectionRange(v.length,v.length)}},350)});
+/* ===== v2: more admin tools (needs 30_admin_more.sql) ===== */
+T.push(['sp','🕵️ Suspicious'],['du','♊ Duplicates'],['ia','😴 Inactive'],['co','🪙 Coins'],['ch','📈 Charts'],['lg','📜 Log'],['bw','🚫 Words'],['ex','⬇ Export']);
+const need30=()=>out('<div class="card">Run <b>30_admin_more.sql</b> in Supabase first.</div>');
+const ago=d=>{if(!d)return 'never';const n=Math.floor((Date.now()-new Date(d))/864e5);return n<1?'today':n+' day'+(n>1?'s':'')+' ago'};
+const SEL=new Set();let IA={days:60},SPD=[],CH={days:14};
+/* write every admin action to the log (only when it worked) */
+{const _r=sb.rpc.bind(sb),LOGGED=new Set(['admin_account_action','admin_phone_set','admin_delete_post','admin_delete_listing','admin_set_restriction','admin_end_live','admin_payout_set','admin_flag_post','admin_report_set','admin_listing_set','admin_notify']);
+ sb.rpc=function(n,a,o){return (async()=>{const r=await _r(n,a,o);if(!r.error&&LOGGED.has(n)){try{const x=a||{};await _r('admin_log_add',{p_action:n.replace('admin_','')+(x.p_action?': '+x.p_action:''),p_target:String(x.p_user||x.p_id||x.p_host||''),p_detail:JSON.stringify(x)})}catch(e){}}return r})()}}
+const userCard=(u,extra)=>`<div class="card"><div style="display:flex;gap:8px;align-items:flex-start"><button class="btn g" data-a="spt" data-id="${u.id}" style="padding:4px 10px">${SEL.has(u.id)?'☑':'☐'}</button><div style="flex:1"><b>${esc(u.name||'?')}</b> <span class="mu">@${esc(u.username||'')}</span>${u.score!=null?` <span class="tag r">risk ${u.score}</span>`:''}${u.status&&u.status!=='active'?` <span class="tag r">${esc(u.status)}</span>`:''}
+<div class="mu">${esc(who(u))} · joined ${esc(ago(u.created_at))} · seen ${esc(ago(u.last_seen))}</div>${u.posts!=null?`<div class="mu">${u.posts} posts${u.followers!=null?' · '+u.followers+' followers · '+u.following+' following':''}</div>`:''}${extra||''}</div></div>
+<div class="row"><button class="btn" data-a="rmu" data-id="${u.id}" data-n="${esc(u.username||u.name||'user')}" style="background:#b3123f">🗑 Remove account</button></div></div>`;
+const bulkBar=()=>`<div class="card" style="position:sticky;top:56px;z-index:4"><div class="row" style="margin:0"><button class="btn g" data-a="spall">Select all</button><button class="btn g" data-a="spnone">Clear</button><button class="btn" data-a="spdel" style="background:#b3123f">🗑 Remove selected (${SEL.size})</button></div></div>`;
+const drawSp=()=>out(bulkBar()+(SPD.map(u=>userCard(u,u.reasons?`<div class="row" style="margin-top:4px">${u.reasons.map(r=>`<span class="tag">${esc(r)}</span>`).join('')}</div>`:'')).join('')||'<p class="mu">Nobody looks suspicious. 🎉</p>'));
+V.sp=async function(){const d=await sb.rpc('admin_suspicious',{p_limit:100});if(d.error){toast(d.error.message);return need30()}SPD=d.data||[];drawSp()};
+V.ia=async function(){const d=await sb.rpc('admin_inactive',{p_days:IA.days,p_limit:200});if(d.error){toast(d.error.message);return need30()}SPD=d.data||[];
+ out('<div class="row" style="margin:8px 0">'+[30,60,90,180].map(n=>`<button class="btn g ${IA.days===n?'on':''}" data-a="iad" data-d="${n}">${n} days</button>`).join('')+`</div><p class="mu">Not opened the app for ${IA.days}+ days: ${SPD.length}</p>`);
+ $('#v').insertAdjacentHTML('beforeend',bulkBar()+(SPD.map(u=>userCard(u)).join('')||'<p class="mu">None.</p>'))};
+V.du=async function(){const d=await sb.rpc('admin_duplicates');if(d.error){toast(d.error.message);return need30()}
+ out((d.data||[]).map(g=>`<div class="card"><b>${esc(g.phone)}</b> <span class="tag r">${g.n} accounts</span>${g.users.map(u=>`<div class="row" style="align-items:center;justify-content:space-between"><span>${esc(u.name||'?')} <span class="mu">@${esc(u.username||'')}</span></span><button class="btn" data-a="rmu" data-id="${u.id}" data-n="${esc(u.username||u.name||'user')}" style="background:#b3123f">🗑 Remove</button></div>`).join('')}</div>`).join('')||'<p class="mu">No two accounts share a phone number.</p>')};
+V.co=async function(q=''){let h=search('Search name, @username or email',q);
+ if(q){const d=await sb.rpc('admin_wallet_find',{p_q:q});if(d.error){toast(d.error.message);return need30()}
+  h+=(d.data||[]).map(u=>`<div class="card"><b>${esc(u.name||'?')}</b> <span class="mu">@${esc(u.username||'')}</span><div class="mu">${esc(who(u))}</div><div><b>${Number(u.coins).toLocaleString()}</b> coins · earned ${Number(u.earned).toLocaleString()}</div><div class="row"><button class="btn" data-a="cadd" data-id="${u.id}" data-n="${esc(u.username||u.name)}">+ Add coins</button><button class="btn g" data-a="ctake" data-id="${u.id}" data-n="${esc(u.username||u.name)}">− Take coins</button></div></div>`).join('')||'<p class="mu">No users found.</p>'}
+ else{const d=await sb.rpc('admin_top_creators');if(d.error){toast(d.error.message);return need30()}
+  h+='<h3>🏆 Top creators (by coins earned)</h3>'+(d.data||[]).map((u,i)=>`<div class="card"><b>${i+1}. ${esc(u.name||'?')}</b> <span class="mu">@${esc(u.username||'')}</span><div class="mu">Balance ${Number(u.coins).toLocaleString()} · earned ${Number(u.earned).toLocaleString()}</div></div>`).join('')}
+ out(h)};
+V.ch=async function(){const d=await sb.rpc('admin_daily',{p_days:CH.days});if(d.error){toast(d.error.message);return need30()}const R=d.data||[];
+ const bars=(k,l,c)=>{const m=Math.max(1,...R.map(x=>x[k]));return `<div class="card"><b>${l}</b> <span class="mu">total ${R.reduce((a,x)=>a+x[k],0)}</span><div style="display:flex;align-items:flex-end;gap:3px;height:90px;margin-top:8px">${R.map(x=>`<div title="${x.day}: ${x[k]}" style="flex:1;background:${c};border-radius:3px 3px 0 0;height:${Math.max(2,Math.round(x[k]/m*100))}%"></div>`).join('')}</div><div class="mu" style="display:flex;justify-content:space-between;font-size:11px"><span>${esc((R[0]||{}).day||'')}</span><span>${esc((R[R.length-1]||{}).day||'')}</span></div></div>`};
+ out('<div class="row" style="margin:8px 0">'+[7,14,30,60].map(n=>`<button class="btn g ${CH.days===n?'on':''}" data-a="chd" data-d="${n}">${n} days</button>`).join('')+'</div>'+bars('users','New users','#e0206f')+bars('posts','New posts','#1fa971')+bars('lives','Lives','#7a5cff'))};
+V.lg=async function(){const d=await sb.rpc('admin_log_list',{p_limit:200});if(d.error){toast(d.error.message);return need30()}
+ out((d.data||[]).map(l=>`<div class="card"><b>${esc(l.action)}</b> <span class="mu">by ${esc(l.admin_name||'admin')} · ${esc(fmt(l.created_at))}</span>${l.target?`<div class="mu">target: ${esc(l.target)}</div>`:''}${l.detail?`<pre>${esc(l.detail)}</pre>`:''}</div>`).join('')||'<p class="mu">Nothing logged yet.</p>')};
+V.bw=async function(){const d=await sb.rpc('admin_words_list');if(d.error){toast(d.error.message);return need30()}
+ out('<div class="card"><div class="mu">A new post with one of these words is flagged for you to check in the Posts tab.</div><div class="row"><button class="btn" data-a="bwadd">+ Add word</button></div></div>'+'<div class="row">'+(d.data||[]).map(w=>`<span class="tag" style="font-size:14px;padding:6px 10px">${esc(w)} <button class="btn g" data-a="bwdel" data-w="${esc(w)}" style="padding:0 6px;margin-left:4px">✕</button></span>`).join('')+'</div>')};
+V.ex=async function(){out('<div class="card"><b>Export users</b><div class="mu" style="margin:6px 0">Downloads a CSV file you can open in Excel or Google Sheets: name, username, email, phone, country, city, joined, last seen, coins.</div><button class="btn" data-a="csv">⬇ Download users CSV</button></div>')};
+Object.assign(A,{
+ spt(b){const i=b.dataset.id;SEL.has(i)?SEL.delete(i):SEL.add(i);tab==='sp'?drawSp():show(tab)},
+ spall(){SPD.forEach(u=>SEL.add(u.id));tab==='sp'?drawSp():show(tab)},
+ spnone(){SEL.clear();tab==='sp'?drawSp():show(tab)},
+ async spdel(){const ids=[...SEL];if(!ids.length)return toast('Select accounts first.');
+  const t=prompt('REMOVE '+ids.length+' account(s) for good? Their profile, posts, messages and login are deleted and cannot be brought back.\n\nType REMOVE to confirm:');if(t===null)return;if(t.trim()!=='REMOVE')return toast('Nothing was removed.');
+  const r=await sb.rpc('admin_delete_users',{p_ids:ids});toast(r.error?r.error.message:r.data+' account(s) removed');if(!r.error){SEL.clear();show(tab)}},
+ iad(b){IA.days=+b.dataset.d;show('ia')},chd(b){CH.days=+b.dataset.d;show('ch')},
+ async cadd(b){const n=+prompt('Add how many coins to @'+b.dataset.n+'?','100');if(!n||n<=0)return;const why=prompt('Reason (optional)')||'';const r=await sb.rpc('admin_coins_adjust',{p_user:b.dataset.id,p_delta:n,p_reason:why});toast(r.error?r.error.message:'New balance: '+r.data);if(!r.error)V.co($('#q')?.value||'')},
+ async ctake(b){const n=+prompt('Take how many coins from @'+b.dataset.n+'?','100');if(!n||n<=0)return;const why=prompt('Reason (optional)')||'';const r=await sb.rpc('admin_coins_adjust',{p_user:b.dataset.id,p_delta:-n,p_reason:why});toast(r.error?r.error.message:'New balance: '+r.data);if(!r.error)V.co($('#q')?.value||'')},
+ async bwadd(){const w=prompt('Word or phrase to flag:');if(!w)return;const r=await sb.rpc('admin_word_add',{p_word:w});toast(r.error?r.error.message:'Added');if(!r.error)show('bw')},
+ async bwdel(b){const r=await sb.rpc('admin_word_del',{p_word:b.dataset.w});toast(r.error?r.error.message:'Removed');if(!r.error)show('bw')},
+ async csv(){const r=await sb.rpc('admin_users_export');if(r.error){toast(r.error.message);return}
+  const K=['name','username','email','phone','country','city','joined','last_seen','phone_verified','status','coins','id'],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const csv=[K.join(',')].concat((r.data||[]).map(u=>K.map(k=>q(u[k])).join(','))).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='azamanchat-users-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();toast((r.data||[]).length+' users exported')}
+});
+/* tell the person who reported whether their report was right */
+A.rsn=async function(b){const ok=b.dataset.s==='reviewed',note=prompt(ok?'Optional message to the reporter (they will be told the report was right):':'Optional message to the reporter (they will be told no rule break was found):');if(note===null)return;
+ const id=b.dataset.id,r=await sb.rpc('admin_report_set',{p_id:id,p_status:b.dataset.s});if(r.error)return toast(r.error.message);
+ const w=await sb.rpc('admin_report_reporter',{p_id:String(id)});if(w.error||!w.data){toast('Report saved. Run the reporter SQL first to notify them.');return show('rp')}
+ const ses=(await sb.auth.getSession()).data.session;let sent=false;
+ try{const x=await fetch('/admin/notify',{method:'POST',headers:{'Content-Type':'application/json',apikey:'sb_publishable_k95D_GJOiH377EhZKTm7Pw_-ELc7e3D',Authorization:'Bearer '+ses.access_token},body:JSON.stringify({users:[w.data],all:false,title:ok?'✅ Your report was right':'Your report was checked',body:(ok?'Thank you. We reviewed your report and took action.':'We reviewed your report and did not find a rule break.')+(note?' '+note:'')})});sent=x.ok}catch(e){}
+ toast(sent?'Reporter notified':'Report saved, but the notification failed');show('rp')};
+/* New users: today / this week / this month / this year (uses the same list as the Export tab) */
+let NU={p:'day',rows:null};
+const nuStart=p=>{const d=new Date();d.setHours(0,0,0,0);if(p==='week')d.setDate(d.getDate()-((d.getDay()+6)%7));else if(p==='month')d.setDate(1);else if(p==='year')d.setMonth(0,1);return +d};
+V.nu=async function(again){
+  if(!again||!NU.rows){const r=await sb.rpc('admin_users_export');if(r.error){toast(r.error.message);return need30()}NU.rows=(r.data||[]).filter(u=>u.joined)}
+  const PS=[['day','Today'],['week','This week'],['month','This month'],['year','This year']],R=NU.rows,
+    since=p=>R.filter(u=>+new Date(u.joined)>=nuStart(p)),
+    list=since(NU.p).sort((a,b)=>new Date(b.joined)-new Date(a.joined)),m={};
+  let bd='';
+  if(NU.p!=='day'){
+    list.forEach(u=>{const d=new Date(u.joined),k=NU.p==='year'?d.toLocaleString(undefined,{month:'short',year:'numeric'}):d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});m[k]=(m[k]||0)+1});
+    bd='<div class="card"><b>'+(NU.p==='year'?'Per month':'Per day')+'</b><div class="row">'+Object.entries(m).map(([k,n])=>`<span class="tag">${esc(k)}: <b>${n}</b></span>`).join('')+'</div></div>'}
+  const lab=(PS.find(x=>x[0]===NU.p)||[])[1]||'';
+  out('<div class="row" style="margin:8px 0">'+PS.map(([p,l])=>`<button class="btn g ${NU.p===p?'on':''}" data-a="nup" data-p="${p}">${l}: ${since(p).length}</button>`).join('')+'<button class="btn g" data-a="nur">\u21BB Refresh</button></div>'
+   +`<div class="card"><b>${list.length}</b> new user${list.length===1?'':'s'} \u00B7 ${esc(lab)} <span class="mu">(of ${R.length} total)</span></div>`+bd
+   +list.slice(0,500).map(u=>`<div class="card"><b>${esc(u.name||u.username||'(no name)')}</b> <span class="mu">${u.username?'@'+esc(u.username):''}</span><div class="mu">${esc(who(u))}</div><div class="mu">${esc(fmt(u.joined))}${(u.city||u.country)?' \u00B7 '+esc([u.city,u.country].filter(Boolean).join(', ')):''}</div></div>`).join('')
+   +(list.length>500?'<p class="mu">Showing the newest 500.</p>':'')+(list.length?'':'<p class="mu">Nobody new in this time.</p>'))};
+A.nup=b=>{NU.p=b.dataset.p;V.nu(true)};
+A.nur=()=>{NU.rows=null;V.nu()};
+/* ===== v158: Squad payments, Profile edits, Downloads (needs 43_admin_new.sql) ===== */
+T.push(['sq','\uD83D\uDCB3 Squad'],['pe','\u270F\uFE0F Profile edits'],['dl','\u2B07\uFE0F Downloads']);
+const need43=()=>out('<div class="card">Run <b>43_admin_new.sql</b> in Supabase (SQL Editor) first, then tap this tab again.</div>');
+const naira=k=>'\u20A6'+Math.round((+k||0)/100).toLocaleString();
+let SQF='';
+V.sq=async function(){
+  const [sm,ls]=await Promise.all([sb.rpc('admin_squad_summary'),sb.rpc('admin_squad_payments',{p_limit:300})]);
+  if(sm.error||ls.error){toast((sm.error||ls.error).message);return need43()}
+  const S=sm.data||{},rows=ls.data||[],q=SQF.trim().toLowerCase();
+  const box=(l,k)=>`<div class="stat"><b>${naira((S[k]||{}).kobo)}</b><span>${l} \u00B7 ${(S[k]||{}).n||0} payment${((S[k]||{}).n||0)===1?'':'s'} \u00B7 ${((S[k]||{}).coins||0).toLocaleString()} coins</span></div>`;
+  const list=q?rows.filter(r=>[r.name,r.username,r.ref].join(' ').toLowerCase().includes(q)):rows;
+  out('<div class="grid" style="margin-top:8px">'+box('Today','today')+box('This week','week')+box('This month','month')+box('All time','all')+'</div>'
+   +'<p class="mu">Only completed payments are listed. Each payment can only add coins once.</p>'
+   +'<input class="inp" id="sqq" placeholder="Search name, @username or reference" value="'+esc(SQF)+'">'
+   +list.map(r=>`<div class="card"><b>${esc(r.name||'?')}</b> <span class="mu">@${esc(r.username||'')}</span><div><b>${naira(r.kobo)}</b> \u00B7 ${Number(r.coins).toLocaleString()} coins</div><div class="mu">${esc(fmt(r.created_at))}</div><div class="mu" style="font-size:11px;word-break:break-all">${esc(r.ref)}</div></div>`).join('')
+   +(list.length?'':'<p class="mu">'+(rows.length?'No match.':'No payments yet.')+'</p>')+(rows.length>=300?'<p class="mu">Showing the newest 300.</p>':''))};
+let PEF='all';
+V.pe=async function(){
+  const r=await sb.rpc('admin_profile_changes',{p_limit:400});if(r.error){toast(r.error.message);return need43()}
+  const rows=r.data||[],F=[['all','All'],['name','Name'],['phone','Phone'],['email','Email'],['dob','Date of birth']],ic={name:'\uD83D\uDCDB',phone:'\uD83D\uDCF1',email:'\u2709\uFE0F',dob:'\uD83C\uDF82'},lab={name:'Name',phone:'Phone',email:'Email',dob:'Date of birth'};
+  const list=PEF==='all'?rows:rows.filter(x=>x.field===PEF);
+  out('<div class="row" style="margin:8px 0">'+F.map(([k,l])=>`<button class="btn g ${PEF===k?'on':''}" data-a="pef" data-f="${k}">${l}: ${k==='all'?rows.length:rows.filter(x=>x.field===k).length}</button>`).join('')+'</div>'
+   +list.map(x=>`<div class="card"><b>${esc(x.name||'?')}</b> <span class="mu">@${esc(x.username||'')}</span><div>${ic[x.field]||''} ${esc(lab[x.field]||x.field)}: ${x.field==='dob'?'changed':`<span class="mu">${esc(x.old_value||'\u2014')}</span> \u2192 <b>${esc(x.new_value||'\u2014')}</b>`}</div><div class="mu">${esc(fmt(x.created_at))}</div></div>`).join('')
+   +(list.length?'':'<p class="mu">No profile changes yet.</p>'))};
+A.pef=b=>{PEF=b.dataset.f;V.pe()};
+V.dl=async function(){
+  const r=await sb.rpc('admin_downloads',{p_days:14});if(r.error){toast(r.error.message);return need43()}
+  const d=r.data||{},days=d.by_day||[],mx=Math.max(1,...days.map(x=>x.apk)),cc=d.by_country||[];
+  out('<div class="grid" style="margin-top:8px"><div class="stat"><b>'+(d.apk_today||0)+'</b><span>APK downloads today</span></div><div class="stat"><b>'+(d.apk_week||0)+'</b><span>APK downloads, 7 days</span></div><div class="stat"><b>'+(d.apk_all||0)+'</b><span>APK downloads, all time</span></div><div class="stat"><b>'+(d.page_week||0)+'</b><span>Download page visits, 7 days</span></div></div>'
+   +'<div class="card"><b>Last 14 days</b>'+(days.length?days.map(x=>`<div class="row" style="align-items:center;gap:8px;margin:4px 0"><span class="mu" style="width:78px">${esc(x.d.slice(5))}</span><div style="flex:1;background:var(--sf2,#eee);border-radius:6px;height:14px"><div style="width:${Math.round(100*x.apk/mx)}%;min-width:${x.apk?4:0}px;height:14px;border-radius:6px;background:var(--pk,#d6336c)"></div></div><b style="width:34px;text-align:right">${x.apk}</b><span class="mu" style="width:60px">${x.page} visits</span></div>`).join(''):'<p class="mu">No downloads yet.</p>')+'</div>'
+   +'<div class="card"><b>Top countries (APK)</b><div class="row">'+(cc.length?cc.map(c=>`<span class="tag">${esc(c.country)}: <b>${c.n}</b></span>`).join(''):'<span class="mu">No data yet.</span>')+'</div></div>'
+   +'<p class="mu">Counted when someone starts the APK download from azamanchat.name.ng/download. Opening your page again or resuming a download can count twice.</p>')};
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='sqq'){SQF=e.target.value;if(tab==='sq'){const p=e.target.selectionStart;V.sq().then(()=>{const i=document.getElementById('sqq');if(i){i.focus();try{i.setSelectionRange(p,p)}catch(x){}}})}}});
+async function enter(){const ok=await sb.rpc('is_admin');if(ok.error||ok.data!==true){await sb.auth.signOut();$('#app').hidden=true;$('#login').hidden=false;$('#le').textContent='This account is not an admin.';return}
+ $('#login').hidden=true;$('#app').hidden=false;show('ov')}
+$('#go').onclick=async()=>{$('#le').textContent='';const {error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});if(error)return $('#le').textContent=error.message;enter()};
+$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()};
+sb.auth.getSession().then(r=>{if(r.data.session)enter()});
+</script></body></html>
